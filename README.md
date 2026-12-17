@@ -93,7 +93,7 @@ cd controller
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env    # then add your Discord bot token
+cp env.example .env    # then add your Discord bot token
 python3 discord_bot.py
 ```
 

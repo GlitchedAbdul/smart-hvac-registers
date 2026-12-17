@@ -123,7 +123,6 @@ firmware/      MicroPython code for the room nodes
 controller/    Raspberry Pi 4 controller and Discord bot
 cad/           STL files and print notes
 images/        Photos, diagrams, and renders of the printed parts
-docs/          Final project report
 index.html     Interactive simulation (hosted with GitHub Pages)
 lib/           three.js, used by the simulation (MIT license)
 ```
@@ -138,5 +137,3 @@ lib/           three.js, used by the simulation (MIT license)
 
 - The butterfly register is adapted from [SG90 Servo Controlled Chamber Vent](https://www.thingiverse.com/thing:5868271) by teamwittholz on Thingiverse, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We modified it to fit this prototype.
 - The scale furniture is from [Architecture Furniture 1:20](https://makerworld.com/en/models/2321924-architecture-furniture-1-20) by jonathan.lnd on MakerWorld.
-
-The full write-up is in the [final report](docs/final-report.pdf).

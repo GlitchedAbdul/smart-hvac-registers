@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Smart HVAC Registers: interactive 3D simulation</title>
+<meta name="description" content="Change temperatures, add people, or unplug the Pi 4, and watch each room open and close its own air register.">
+<meta name="author" content="Abdullah Bin Sharif">
+<link rel="canonical" href="https://glitchedabdul.github.io/smart-hvac-registers/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://glitchedabdul.github.io/smart-hvac-registers/">
+<meta property="og:title" content="Smart HVAC Registers: interactive 3D simulation">
+<meta property="og:description" content="Change temperatures, add people, or unplug the Pi 4, and watch each room open and close its own air register.">
+<meta property="og:image" content="https://glitchedabdul.github.io/smart-hvac-registers/images/simulation.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="627">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231f7f73'/%3E%3Cpath d='M16 4v24' stroke='white' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+html,body{margin:0}[hidden]{display:none!important}:root{color-scheme:light}
+/* Layout: full-height 3D stage on the left, a lab-notebook control rail on the right; stacks on phones. */
+:root{
+  --bg:#e9edf0; --panel:#f8fafb; --ink:#15212b; --muted:#5a6772; --line:#d3dbe1;
+  --accent:#1f7f73; --accent-ink:#ffffff; --cool:#1b86d6; --heat:#d9602a;
+  --label-bg:rgba(250,252,253,.92); --label-ink:#15212b; --title-bg:#15212b; --title-ink:#f3f6f8;
+  --scene:#dfe5e9; --bench:#a9b2ba; --ok:#2f8a4a; --warn:#b7791f;
+  --dim:#c97a00; --dim-ink:#ffffff;
+  --f-ui:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1318; --panel:#131a21; --ink:#e3e9ee; --muted:#93a1ad; --line:#26313b;
+  --accent:#4cb5a5; --accent-ink:#0e1318; --cool:#4db1ff; --heat:#ff8a4c;
+  --label-bg:rgba(18,25,32,.9); --label-ink:#e3e9ee; --title-bg:#e3e9ee; --title-ink:#0e1318;
+  --scene:#111820; --bench:#2b333b; --ok:#5cc27a; --warn:#e0a84a; --dim:#ffb238; --dim-ink:#1a1204; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1318; --panel:#131a21; --ink:#e3e9ee; --muted:#93a1ad; --line:#26313b;
+  --accent:#4cb5a5; --accent-ink:#0e1318; --cool:#4db1ff; --heat:#ff8a4c;
+  --label-bg:rgba(18,25,32,.9); --label-ink:#e3e9ee; --title-bg:#e3e9ee; --title-ink:#0e1318;
+  --scene:#111820; --bench:#2b333b; --ok:#5cc27a; --warn:#e0a84a; --dim:#ffb238; --dim-ink:#1a1204; color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-ui);font-size:14px;line-height:1.45}
+*{box-sizing:border-box}
+.app{height:100%;display:flex;flex-direction:column;min-height:0}
+header.bar{flex:none}
+main{flex:1 1 auto}
+header.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding-block:10px;padding-inline:16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;flex-direction:column;min-width:0}
+.brand h1{margin:0;font-size:20px;font-weight:800;font-stretch:78%;letter-spacing:.01em;text-transform:uppercase;text-wrap:balance}
+.brand p{margin:0;color:var(--muted);font-size:12.5px}
+.views{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+button{font:inherit;color:inherit}
+.vbtn,.chip,.seg button,.btn{border:1px solid var(--line);background:transparent;border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12.5px;font-weight:600;font-stretch:88%}
+.vbtn:hover,.chip:hover,.seg button:hover,.btn:hover{border-color:var(--accent)}
+.vbtn.on,.seg button.on,.chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 370px;min-height:0}
+.stage{position:relative;min-height:0;min-width:0;overflow:hidden;background:var(--scene)}
+.stage canvas{display:block}
+.labels{position:absolute;inset:0;pointer-events:none}
+.lbl{font-family:var(--f-mono);font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;background:var(--label-bg);color:var(--label-ink);border:1px solid var(--line);padding:2px 5px;border-radius:3px;white-space:nowrap;line-height:1.25;text-align:center}
+.lbl small{display:block;font-weight:400;color:var(--muted);letter-spacing:.02em;font-size:9px}
+.lbl.title{background:var(--title-bg);color:var(--title-ink);border-color:transparent;font-size:10.5px;padding:3px 7px}
+.lbl.title small{color:inherit;opacity:.75}
+.lbl.big{font-family:var(--f-ui);font-size:15px;font-weight:800;font-stretch:75%;letter-spacing:.08em;background:transparent;border:none;color:var(--ink);text-shadow:0 0 6px var(--scene)}
+.lbl.reg{border-color:var(--accent);color:var(--accent)}
+.lbl.dim{background:var(--dim);color:var(--dim-ink);border-color:transparent;font-size:10.5px}
+.lbl.dim small{color:inherit;opacity:.85}
+.labels.hide-all .lbl:not(.dim){display:none!important}
+.labels:not(.show-dims) .lbl.dim{display:none!important}
+.toggles{position:absolute;top:12px;left:12px;display:flex;gap:6px;z-index:2}
+.tgl{border:1px solid var(--line);background:var(--label-bg);color:var(--ink);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12.5px;font-weight:600;font-stretch:88%;display:flex;align-items:center;gap:7px}
+.tgl::before{content:"";width:9px;height:9px;border-radius:50%;border:1.5px solid currentColor;box-sizing:border-box}
+.tgl[aria-pressed="true"]{border-color:var(--ink)}
+.tgl[aria-pressed="true"]::before{background:currentColor}
+.tgl#t-dims[aria-pressed="true"]{border-color:var(--dim);color:var(--dim)}
+.tgl kbd{font-family:var(--f-mono);font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 4px}
+.labels.hide-rooms .g-rooms,.labels.hide-air .g-air,.labels.hide-mech .g-mech,.labels.hide-sensors .g-sensors,.labels.hide-ctrl .g-ctrl,.labels.hide-power .g-power{display:none!important}
+.hint{position:absolute;left:12px;bottom:10px;font-size:11.5px;color:var(--muted);background:var(--label-bg);padding:4px 8px;border-radius:4px;border:1px solid var(--line);pointer-events:none}
+.flow-key{position:absolute;right:12px;bottom:10px;display:flex;gap:10px;font-size:11.5px;background:var(--label-bg);padding:4px 8px;border-radius:4px;border:1px solid var(--line);pointer-events:none}
+.flow-key i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+aside.panel{overflow-y:auto;border-left:1px solid var(--line);background:var(--panel);padding-block:4px 24px;padding-inline:16px;min-width:0}
+.blk{padding-block:14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px}
+.blk:last-child{border-bottom:none}
+.blk h2{margin:0;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.seg{display:flex;gap:0}
+.seg button{flex:1;border-radius:0}
+.seg button:first-child{border-radius:6px 0 0 6px}
+.seg button:last-child{border-radius:0 6px 6px 0;border-left:none}
+.seg button.cool.on{background:var(--cool);border-color:var(--cool);color:#fff}
+.seg button.heat.on{background:var(--heat);border-color:var(--heat);color:#fff}
+.note{margin:0;font-size:12px;color:var(--muted)}
+.room{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 0;border-top:1px dashed var(--line)}
+.room:first-of-type{border-top:none}
+.room .nm{font-weight:800;font-stretch:80%;font-size:14px;text-transform:uppercase;letter-spacing:.04em}
+.room .nm small{font-weight:600;color:var(--muted);letter-spacing:.06em;margin-left:6px;font-size:11px}
+.room .meta{display:flex;gap:10px;font-family:var(--f-mono);font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);flex-wrap:wrap}
+.room .meta b{color:var(--ink);font-weight:600}
+.room .pct{font-family:var(--f-mono);font-weight:600;font-size:13px;font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+.room input[type=range]{grid-column:1 / span 2;width:100%;accent-color:var(--accent)}
+.occ{font-size:11px;padding:2px 7px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.status-line{font-family:var(--f-mono);font-size:11.5px;color:var(--muted)}
+.status-line.warn{color:var(--warn)}
+.discord{background:transparent}
+.dcard{background:#1f2228;color:#dde1e6;border-radius:8px;padding:10px 12px;font-family:var(--f-mono);font-size:11.5px;line-height:1.5;overflow-x:auto}
+.dcard pre{margin:0;font:inherit;white-space:pre}
+.dcard .who{color:#8fb4ff;font-weight:600}
+.dcard .bot{color:#7fd3a8;font-weight:600}
+.dlog{display:flex;flex-direction:column;gap:3px;margin-top:8px;border-top:1px solid #353a42;padding-top:8px;max-height:150px;overflow-y:auto}
+.dlog div{white-space:pre-wrap;word-break:break-word}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:12.5px}
+.legend span{display:flex;align-items:center;gap:8px}
+.legend i{width:22px;height:4px;border-radius:2px;flex:none}
+table.pwr{width:100%;border-collapse:collapse;font-size:12px}
+table.pwr td{padding:4px 0;vertical-align:middle}
+table.pwr td.v{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right;width:56px}
+.pbar{height:8px;background:var(--line);border-radius:4px;position:relative;overflow:hidden}
+.pbar b{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:4px}
+.pbar b.hi{background:var(--warn)}
+.scale{display:flex;justify-content:space-between;font-family:var(--f-mono);font-size:10px;color:var(--muted)}
+ol.chain{margin:0;padding-left:20px;font-size:12.5px;display:flex;flex-direction:column;gap:2px}
+ol.chain li::marker{font-family:var(--f-mono);color:var(--muted);font-size:11px}
+dl.spec{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:12.5px}
+dl.spec dt{color:var(--muted)}
+dl.spec dd{margin:0;font-family:var(--f-mono);font-size:12px}
+ul.open{margin:0;padding-left:18px;font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+@media (max-width: 860px){
+  html,body{height:auto}
+  .app{height:auto;display:block}
+  main{display:block}
+  .stage{height:64vh;min-height:360px}
+  aside.panel{border-left:none;border-top:1px solid var(--line)}
+  .views{margin-left:0}
+  .hint{display:none}
+}
+.links{display:flex;gap:14px;font-size:12.5px;font-weight:600}.links a,.nogl a{color:var(--accent)}
+.lbl.big small{font-family:var(--f-ui);font-stretch:85%;letter-spacing:.02em;text-transform:none;font-size:11px}
+.lbl.big{background:var(--label-bg);border:1px solid var(--line);font-size:13px;letter-spacing:.05em;padding:2px 7px;text-shadow:none}
+.labels.hide-all .lbl.dim{display:block}
+.room .pct{min-width:78px}.ctl{grid-column:1 / span 2;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.ctl b{color:var(--ink);font-family:var(--f-mono);min-width:20px;text-align:center}.ctl b.g{min-width:36px}.ctl .sp{margin-left:auto}
+.stp{width:30px;height:28px;border:1px solid var(--line);background:transparent;border-radius:6px;cursor:pointer;font-weight:700}.stp:hover{border-color:var(--accent)}
+button:disabled,input:disabled{opacity:.4;cursor:not-allowed}.chip.auto{font-size:11px;padding:2px 9px}
+.nogl{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;margin:0}
+@media (max-width:860px){.stage{height:58vh}.views{flex-wrap:nowrap;overflow-x:auto;max-width:100%}.vbtn{flex:none}.flow-key{font-size:10.5px}.tgl kbd{display:none}.lbl{font-size:9px}.lbl small{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="brand">
+      <h1>Smart HVAC Registers</h1>
+      <p>Interactive simulation of a three-room prototype. Texas Tech ECE 3332, Fall 2026.</p>
+    </div>
+    <nav class="views" id="views" aria-label="Camera views">
+      <button class="vbtn on" data-v="overview">Overview</button>
+      <button class="vbtn" data-v="plan">Top view</button>
+      <button class="vbtn" data-v="air">Air path</button>
+      <button class="vbtn" data-v="reg">Register</button>
+      <button class="vbtn" data-v="sens">Sensors</button>
+      <button class="vbtn" data-v="power">Power + Pi 4</button>
+    </nav>
+    <div class="links">
+      <a href="https://youtu.be/XxirgVl-T6I" target="_blank" rel="noopener">Demo video</a>
+      <a href="https://github.com/GlitchedAbdul/smart-hvac-registers" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+  <main>
+    <section class="stage" id="stage">
+      <div class="toggles" role="group" aria-label="Overlays">
+        <button class="tgl" id="t-labels" aria-pressed="true">Labels <kbd>L</kbd></button>
+        <button class="tgl" id="t-dims" aria-pressed="false">Dimensions <kbd>D</kbd></button>
+      </div>
+      <div class="hint">Drag to orbit, scroll to zoom, right-drag to pan</div>
+      <div class="flow-key"><span><i style="background:#9aa4ae"></i>ambient</span><span><i style="background:var(--cool)"></i>cooled</span><span><i style="background:var(--heat)"></i>heated</span></div>
+    </section>
+    <aside class="panel" id="panel">
+      <section class="blk">
+        <h2>Air source</h2>
+        <div class="seg" role="group" aria-label="Air source">
+          <button id="m-cool" class="cool on">Cooling: fan + ice packs</button>
+          <button id="m-heat" class="heat">Heating: hair dryer</button>
+        </div>
+        <p class="note" id="gate-note"></p>
+      </section>
+
+      <section class="blk">
+        <h2>Rooms</h2>
+        <p class="note">Add people or change a target and watch each room adjust its own register. Moving a slider takes manual control, like the Discord command.</p>
+        <div id="rooms"></div>
+        <p class="status-line" id="sys-status"></p>
+        <div class="row">
+          <button class="btn" id="pi">Unplug the Pi 4</button>
+          <button class="btn ghost" id="reset">Reset</button>
+        </div>
+      </section>
+
+      <section class="blk">
+        <h2>Discord bot</h2>
+        <div class="dcard">
+          <pre id="dstatus"></pre>
+          <div class="dlog" id="dlog"></div>
+        </div>
+      </section>
+
+      <section class="blk">
+        <h2>How each room decides</h2>
+        <ol class="chain">
+          <li>The room's Pico 2 reads its temperature every 2 seconds.</li>
+          <li>It opens 15° per °C away from the target, up to 90°. Within ±0.5 °C it holds still.</li>
+          <li>Occupancy scales that: 30% when empty, then more for each person, up to 150%.</li>
+          <li>If the duct air would push the room the wrong way, the register closes.</li>
+          <li>The Pi 4 only relays readings and Discord commands.</li>
+        </ol>
+        <p class="note">People are counted with two PIR sensors per room. The order they trigger in tells an entry from an exit.</p>
+      </section>
+
+      <section class="blk">
+        <h2>Show in model</h2>
+        <div class="chips" id="chips">
+          <button class="chip on" data-g="rooms">Room labels</button>
+          <button class="chip on" data-g="air">Air system labels</button>
+          <button class="chip" data-g="mech">Register labels</button>
+          <button class="chip" data-g="sensors">Sensor labels</button>
+          <button class="chip on" data-g="ctrl">Electronics labels</button>
+          <button class="chip on" data-x="flow">Airflow</button>
+        </div>
+      </section>
+
+      <section class="blk">
+        <h2>Room wiring (Pico 2)</h2>
+        <dl class="spec">
+          <dt>GP22</dt><dd>DS18B20 data, 4.7 kΩ pull-up to 3.3 V</dd>
+          <dt>GP20</dt><dd>PIR 1, outside</dd>
+          <dt>GP21</dt><dd>PIR 2, inside</dd>
+          <dt>GP0</dt><dd>SG90 servo signal</dd>
+          <dt>5 V rail</dt><dd>Pico 2, both PIRs, servo</dd>
+          <dt>USB</dt><dd>data only, 5 V blocked</dd>
+        </dl>
+        <div class="legend">
+          <span><i style="background:#d33a2c"></i>Power</span>
+          <span><i style="background:#222"></i>Ground</span>
+          <span><i style="background:#2c6fd8"></i>Sensor signal</span>
+          <span><i style="background:#f1c21b"></i>Servo signal</span>
+          <span><i style="background:#4a4f56"></i>USB serial</span>
+        </div>
+      </section>
+
+      <section class="blk">
+        <h2>Two separate power supplies</h2>
+        <dl class="spec">
+          <dt>Rooms</dt><dd>12 V pack, 5 V converter. 0.15 A idle, about 0.35 A with one servo moving (estimated)</dd>
+          <dt>Pi 4</dt><dd>its own 12 V pack and 5 V converter. 0.6 to 1.0 A (estimated)</dd>
+        </dl>
+        <p class="note">The real prototype ran about 3 hours on battery with no resets or brownouts.</p>
+      </section>
+
+      <section class="blk">
+        <h2>About this simulation</h2>
+        <p class="note">The layout, register rules, and wiring follow the finished prototype. Temperatures and airflow are illustrative, run faster than real life, and are not measured data. The firmware works out whether the duct air is hot or cold from the temperature trend, which takes at least a minute on the real hardware and a few seconds here.</p>
+        <p class="note">Team: Abdullah Bin Sharif (mechanical design, fabrication, power), Sean Marchelli (firmware, controller, Discord bot), Saurav Paudel (registers, sensors, testing).</p>
+      </section>
+    </aside>
+  </main>
+</div>
+<noscript><p style="padding:20px">This simulation needs JavaScript. You can watch the <a href="https://youtu.be/XxirgVl-T6I">demo video</a> instead.</p></noscript>
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="lib/CSS2DRenderer.js"></script>
+<script>
+(function(){
+"use strict";
+/* Units: 1 scene unit = 1 cm. Layout follows the dimensions of the finished prototype. */
+const $=id=>document.getElementById(id), stage=$('stage');
+const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const reduceMotion=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const V=(x,y,z)=>new THREE.Vector3(x,y,z), rnd=a=>(Math.random()*2-1)*a;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ---------- renderer ---------- */
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true});}
+catch(e){const p=document.createElement('p');p.className='nogl';p.innerHTML='This browser could not start 3D graphics. You can watch the <a href="https://youtu.be/XxirgVl-T6I">demo video</a> instead.';stage.appendChild(p);return;}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+const labelRenderer=new THREE.CSS2DRenderer(), labelLayer=labelRenderer.domElement;labelLayer.className='labels';stage.appendChild(labelLayer);
+const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(36,1,.5,1500);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+Object.assign(controls,{enableDamping:true,dampingFactor:.08,maxPolarAngle:Math.PI*.49,minDistance:8,maxDistance:260});
+scene.add(new THREE.HemisphereLight(0xffffff,0x7d8894,.62));
+const sun=new THREE.DirectionalLight(0xffffff,.5);sun.position.set(25,85,45);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-70,right:70,top:55,bottom:-55,near:5,far:220});sun.shadow.bias=-.0006;scene.add(sun);
+const fill=new THREE.DirectionalLight(0xdfe8ff,.18);fill.position.set(-60,30,45);scene.add(fill);
+
+/* ---------- materials ---------- */
+const std=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.7,metalness:0},o));
+const clear=(c,op,o={})=>std(c,Object.assign({transparent:true,opacity:op,roughness:.25,depthWrite:false,side:THREE.DoubleSide},o));
+const M={wall:std(0xf1f3f5,{roughness:.85,side:THREE.DoubleSide}),floor:std(0x2b3037,{roughness:.85}),bench:std(0xa9b2ba,{roughness:.9}),
+  print:std(0x30363d,{roughness:.6}),printDS:std(0x30363d,{roughness:.6,side:THREE.DoubleSide}),duct:clear(0x7f93a3,.3),ductEdge:new THREE.LineBasicMaterial({color:0x6b8294}),
+  lid:clear(0x9fb6c6,.14),plate:std(0x7c858f,{roughness:.5,side:THREE.DoubleSide}),housing:std(0x3a4149,{roughness:.55,side:THREE.DoubleSide}),
+  brown:std(0x7a4f35,{roughness:.8}),orange:std(0xe07a1f),steel:std(0xc9ced4,{metalness:.8,roughness:.3}),black:std(0x1d1f22,{roughness:.6}),
+  servo:std(0x2a64c8,{roughness:.45}),white:std(0xf4f4f0,{roughness:.6}),red:std(0xc9242b,{roughness:.6}),green:std(0x2f8a4a,{roughness:.6}),
+  chip:std(0x151515,{roughness:.4}),silver:std(0xd9dde2,{metalness:.7,roughness:.35}),blue:std(0x2369c4,{roughness:.55}),ice:std(0x2f8fe8,{roughness:.35}),
+  person:std(0xe0a15a,{roughness:.6}),dryer:std(0x23262b,{roughness:.4}),usb:std(0x4a4f56,{roughness:.6}),
+  wire:{red:std(0xd33a2c),black:std(0x222222),blue:std(0x2c6fd8),yellow:std(0xf1c21b)}};
+
+/* ---------- helpers ---------- */
+function add(geo,m,x=0,y=0,z=0,p=scene){const me=new THREE.Mesh(geo,m);me.position.set(x,y,z);me.castShadow=!m.transparent;me.receiveShadow=!m.transparent;p.add(me);return me;}
+const box=(w,h,d,m,x,y,z,p)=>add(new THREE.BoxGeometry(w,h,d),m,x,y,z,p);
+const boxMM=(x0,x1,y0,y1,z0,z1,m,p)=>box(x1-x0,y1-y0,z1-z0,m,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,p);
+function cyl(a,b,r,m,p=scene,o={}){const dir=b.clone().sub(a),len=dir.length();
+  const me=new THREE.Mesh(new THREE.CylinderGeometry(o.r2!=null?o.r2:r,r,len,o.seg||18,1,!!o.open),m);
+  me.position.copy(a).addScaledVector(dir,.5);me.quaternion.setFromUnitVectors(V(0,1,0),dir.normalize());me.castShadow=!m.transparent;p.add(me);return me;}
+function rounded(pts,r){const path=new THREE.CurvePath();let prev=pts[0].clone();
+  for(let i=1;i<pts.length-1;i++){const p=pts[i],da=p.clone().sub(pts[i-1]),db=pts[i+1].clone().sub(p),la=da.length(),lb=db.length();if(la<1e-4||lb<1e-4)continue;
+    const rr=Math.min(Array.isArray(r)?r[i-1]:r,la/2.01,lb/2.01),p1=p.clone().addScaledVector(da.normalize(),-rr),p2=p.clone().addScaledVector(db.normalize(),rr);
+    if(prev.distanceTo(p1)>1e-4)path.add(new THREE.LineCurve3(prev.clone(),p1));path.add(new THREE.QuadraticBezierCurve3(p1,p.clone(),p2));prev=p2;}
+  path.add(new THREE.LineCurve3(prev,pts[pts.length-1].clone()));return path;}
+function tube(pts,m,r=.07,cr=.5){const path=rounded(pts,cr);const me=new THREE.Mesh(new THREE.TubeGeometry(path,Math.max(12,Math.ceil(path.getLength()*3)),r,6,false),m);me.castShadow=true;scene.add(me);return me;}
+/* three wires side by side: power, ground, signal */
+function bundle(pts,sig,off){['red','black',sig].forEach((c,k)=>tube(pts.map(p=>p.clone().addScaledVector(off,(k-1)*.17)),M.wire[c],.065,.5));}
+/* square duct swept along a horizontal path */
+const DO=2.25;
+function sweep(pts,h=DO){const pos=[],edge=[],rings=pts.map((p,i)=>{const t=pts[Math.min(i+1,pts.length-1)].clone().sub(pts[Math.max(i-1,0)]).normalize(),n=V(-t.z,0,t.x);
+    return [[1,1],[1,-1],[-1,-1],[-1,1]].map(([a,b])=>p.clone().addScaledVector(n,a*h).add(V(0,b*h,0)));});
+  for(let i=0;i<rings.length-1;i++)for(let k=0;k<4;k++){const a=rings[i][k],b=rings[i][(k+1)%4],c=rings[i+1][k],d=rings[i+1][(k+1)%4];
+    [a,b,c,b,d,c].forEach(v=>pos.push(v.x,v.y,v.z));edge.push(a.x,a.y,a.z,c.x,c.y,c.z);}
+  [rings[0],rings[rings.length-1]].forEach(r=>r.forEach((v,k)=>{const w=r[(k+1)%4];edge.push(v.x,v.y,v.z,w.x,w.y,w.z);}));
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();const me=new THREE.Mesh(g,M.duct);me.renderOrder=3;scene.add(me);
+  const e=new THREE.BufferGeometry();e.setAttribute('position',new THREE.Float32BufferAttribute(edge,3));scene.add(new THREE.LineSegments(e,M.ductEdge));}
+
+/* ---------- labels ---------- */
+const lineMat=new THREE.LineBasicMaterial({transparent:true,opacity:.8}),dotMat=new THREE.MeshBasicMaterial(),dotGeo=new THREE.SphereGeometry(.16,10,8),leaders=[];
+function label(html,anchor,off,grp,cls){const el=document.createElement('div');el.className='lbl g-'+grp+(cls?' '+cls:'');el.innerHTML=html;
+  const o=new THREE.CSS2DObject(el),p=anchor.clone().add(off);o.position.copy(p);scene.add(o);
+  if(off.lengthSq()>.01){const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([anchor,p]),lineMat),d=new THREE.Mesh(dotGeo,dotMat);d.position.copy(anchor);
+    [ln,d].forEach(q=>{q.userData.grp=grp;scene.add(q);leaders.push(q);});}return el;}
+
+/* ---------- house: 256 x 254 mm ---------- */
+const H=12.7,T=.2,FY=.6,TOP=FY+20.3,HW=2.55,RY=15.25,RR=2.45,L=20.1,ZF=6.35,ZB=-6.35;
+box(150,1,100,M.bench,0,-.5,2).castShadow=false;
+const grid=new THREE.GridHelper(150,60,0x000000,0x000000);grid.material.transparent=true;grid.material.opacity=.06;grid.scale.z=.66;grid.position.set(0,.01,2);scene.add(grid);
+box(2*H+.4,FY,2*H+.4,M.floor,0,FY/2,0);
+function sideWall(x,zs){const sh=new THREE.Shape();sh.moveTo(-H,FY);sh.lineTo(H,FY);sh.lineTo(H,TOP);sh.lineTo(-H,TOP);sh.lineTo(-H,FY);
+  zs.forEach(z=>{const h=new THREE.Path();h.absarc(z,RY,RR,0,Math.PI*2,true);sh.holes.push(h);});
+  const me=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:T,bevelEnabled:false,curveSegments:32}),M.wall);me.rotation.y=-Math.PI/2;me.position.x=x+T/2;me.castShadow=me.receiveShadow=true;scene.add(me);}
+sideWall(-H,[ZF,ZB].map(z=>z));sideWall(H,[ZF]);
+boxMM(-H,H,FY,TOP,H-T,H,M.wall);
+const DW=1.9,DH=FY+11;                       // front door in the back wall, into Room 1
+boxMM(-H,-DW,FY,TOP,-H,-H+T,M.wall);boxMM(DW,H,FY,TOP,-H,-H+T,M.wall);boxMM(-DW,DW,DH,TOP,-H,-H+T,M.wall);
+boxMM(-H,-HW,FY,TOP,-.1,.1,M.wall);boxMM(HW,H,FY,TOP,-.1,.1,M.wall);boxMM(-HW,HW,FY+14,FY+17.5,-.1,.1,M.wall);
+[-1,1].forEach(s=>{const x=s*HW;boxMM(x-.1,x+.1,FY,TOP,0,2.2,M.wall);boxMM(x-.1,x+.1,FY,TOP,5.8,H-T,M.wall);boxMM(x-.1,x+.1,DH,TOP,2.2,5.8,M.wall);});
+[-1,1].forEach(s=>{const x=s*9.6;box(5,1.6,9,M.brown,x,FY+.9,5.2);box(5,3.4,.4,M.brown,x,FY+1.7,.75);box(4,.6,1.8,M.brown,x,FY+2,2);});
+box(6.6,2,3.4,M.brown,8.4,FY+1,-3);box(3.6,1.8,3.6,M.brown,9.2,FY+.9,-9.6);box(3.6,3.6,.7,M.brown,9.2,FY+1.8,-11.6);
+function badge(n,x,y,z,ry){const c=document.createElement('canvas');c.width=c.height=128;const k=c.getContext('2d');k.fillStyle='#e07a1f';k.beginPath();k.arc(64,64,64,0,7);k.fill();k.fillStyle='#2a211b';k.beginPath();k.arc(64,64,52,0,7);k.fill();k.fillStyle='#e07a1f';k.font='800 84px Arial';k.textAlign='center';k.textBaseline='middle';k.fillText(n,64,70);
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;const me=add(new THREE.CircleGeometry(2,36),new THREE.MeshStandardMaterial({map:t,roughness:.6}),x,y,z);me.rotation.y=ry||0;}
+badge('2',-9,FY+10,H+.04);badge('3',9,FY+10,H+.04);badge('1',0,FY+17,-H+T+.04);
+
+/* ---------- supply duct: one U-shaped run around the house ---------- */
+const XE=16.4;
+const uPts=[V(-XE,RY,ZF),V(-L,RY,ZF),V(-L,RY,-L),V(L,RY,-L),V(L,RY,ZF),V(XE,RY,ZF)];
+const uCurve=rounded(uPts,[2.9,6,6,2.9]);
+const uS=[];(function(){const n=240;for(let i=0;i<=n;i++)uS.push(uCurve.getPoint(i/n));})();
+const uCum=[0];for(let i=1;i<uS.length;i++)uCum.push(uCum[i-1]+uS[i].distanceTo(uS[i-1]));
+const uLen=uCum[uCum.length-1];
+sweep(uS);sweep([V(-L+DO,RY,ZB),V(-XE,RY,ZB)]);
+const nearS=(x,z)=>{let b=0,bd=1e9;uS.forEach((p,i)=>{const d=(p.x-x)**2+(p.z-z)**2;if(d<bd){bd=d;b=i;}});return uCum[b];};
+function uPt(s){s=clamp(s,0,uLen);let k=1;while(k<uCum.length-1&&uCum[k]<s)k++;return uS[k-1].clone().lerp(uS[k],(s-uCum[k-1])/Math.max(1e-4,uCum[k]-uCum[k-1]));}
+function support(x,z,h){box(7,.4,7,M.print,x,.2,z);box(3,h,.32,M.print,x,h/2,z);box(.32,h,3,M.print,x,h/2,z);box(4.5,.3,4.5,M.print,x,h-.15,z);}
+[[-L,-11],[L,-11],[-L,3],[L,3],[-8,-L],[8,-L]].forEach(([x,z])=>support(x,z,13));
+
+/* ---------- air sources ---------- */
+const BX0=-49.2,BX1=-27,BZ=7.3,BY0=10.6,BY1=20.6;
+boxMM(BX0,BX1,BY0,BY0+.3,-BZ,BZ,M.print);boxMM(BX0,BX1,BY0,BY1,-BZ,-BZ+.3,M.print);boxMM(BX0,BX1,BY0,BY1,BZ-.3,BZ,M.print);
+[[BX0,3.5],[BX1-.3,2]].forEach(([x,h])=>{boxMM(x,x+.3,BY0,BY1,-BZ,-h,M.print);boxMM(x,x+.3,BY0,BY1,h,BZ,M.print);boxMM(x,x+.3,BY0,RY-h,-h,h,M.print);boxMM(x,x+.3,RY+h,BY1,-h,h,M.print);});
+boxMM(BX0,BX1,BY1,BY1+.2,-BZ,BZ,M.lid).renderOrder=2;
+[-1,1].forEach(s=>box(17.2,8.6,4.7,M.ice,-38.1,15.3,s*4.1));
+support(-44,0,10.6);support(-32,0,10.6);
+cyl(V(-56,RY,0),V(BX0,RY,0),3.2,M.printDS,scene,{r2:3.7,open:true,seg:30});
+cyl(V(-60.5,RY,0),V(-56,RY,0),3.3,M.black,scene,{seg:30,open:true}).material=std(0x1d1f22,{side:THREE.DoubleSide});
+cyl(V(-58.6,RY-3,0),V(-59.2,RY-13.6,0),1.3,M.black);
+const blades=new THREE.Group();blades.position.set(-59.8,RY,0);scene.add(blades);
+for(let k=0;k<9;k++){const a=k/9*Math.PI*2,b=box(.1,2.4,.8,M.usb,0,Math.cos(a)*1.7,Math.sin(a)*1.7,blades);b.rotation.x=a;b.rotation.y=.5;}
+add(new THREE.SphereGeometry(.8,14,10),M.usb,0,0,0,blades);
+sweep([V(BX1,RY,0),V(-L-DO,RY,0)]);sweep([V(L+DO,RY,0),V(28,RY,0)]);
+function gate(x){[[-1],[1]].forEach(([s])=>box(1.6,5.4,.4,M.print,x,RY,s*2.5));box(1.6,.4,5.4,M.print,x,RY-2.5,0);return box(.25,5.6,4.4,M.orange,x,RY,0);}
+const gateCool=gate(-24.6),gateHeat=gate(24.6);
+cyl(V(28,RY,0),V(35,RY,0),2.8,M.printDS,scene,{r2:3.2,open:true,seg:30});
+cyl(V(33.5,RY,0),V(41,RY,0),2.7,M.dryer,scene,{r2:3.6,seg:30});cyl(V(41,RY,0),V(53,RY,0),3.6,M.dryer,scene,{r2:4.4,seg:30});add(new THREE.SphereGeometry(4.4,24,14),M.dryer,53,RY,0);
+cyl(V(50,RY-2,2),V(52,RY-5,14),1.7,M.dryer);
+boxMM(43,48,0,RY-3.6,-5.5,5.5,M.print);boxMM(41,50,0,.5,-7.5,7.5,M.print);
+const glow=std(0xff6a2b,{emissive:0xff4a10,emissiveIntensity:0,transparent:true,opacity:0,side:THREE.DoubleSide});add(new THREE.CircleGeometry(2.4,24),glow,33.3,RY,0).rotation.y=-Math.PI/2;
+
+/* ---------- rooms ---------- */
+const IX=H-T;
+const ROOMS=[
+ {n:'Room 1',d:'living room',s:-1,z:ZB,q:1,rect:[-IX,IX,-IX,-.2],ds:V(-11.9,FY+14.2,-11),
+  pir:[{p:V(2.9,FY+12.5,-IX+.1),r:0},{p:V(0,FY+15.7,-.25),r:Math.PI}],spots:[[-6,-8],[3,-7],[-3,-3.4],[5,-10.5]],enter:[V(0,0,-17),V(0,0,-9)]},
+ {n:'Room 2',d:'left bedroom',s:-1,z:ZF,q:1,rect:[-IX,-HW-.1,.2,IX],ds:V(-11.9,FY+16.5,1.2),
+  pir:[{p:V(-HW+.2,FY+9,7.6),r:Math.PI/2},{p:V(-HW-.2,FY+9,7.6),r:-Math.PI/2}],spots:[[-5.2,4],[-5.4,8],[-5,11],[-9.6,11]],enter:[V(0,0,4),V(-5.2,0,4)]},
+ {n:'Room 3',d:'right bedroom',s:1,z:ZF,q:-1,rect:[HW+.1,IX,.2,IX],ds:V(11.9,FY+16.5,1.2),
+  pir:[{p:V(HW-.2,FY+9,7.6),r:-Math.PI/2},{p:V(HW+.2,FY+9,7.6),r:Math.PI/2}],spots:[[5.2,4],[5.4,8],[5,11],[9.6,11]],enter:[V(0,0,4),V(5.2,0,4)]}];
+const person=()=>{const g=new THREE.Group();add(new THREE.CylinderGeometry(.75,.95,3.4,14),M.person,0,1.7,0,g);add(new THREE.SphereGeometry(.8,16,12),M.person,0,4.2,0,g);g.visible=false;scene.add(g);return g;};
+const R3=[],regLabels=[];
+ROOMS.forEach((R,i)=>{
+  const s=R.s,xr=s*13.4,zr=R.z,q=R.q,LY=RY+RR+.75;
+  [RR,RR-.15].forEach(r=>{const g=new THREE.CylinderGeometry(r,r,2.3,44,1,true);g.rotateZ(Math.PI/2);add(g,M.housing,xr,RY,zr);});
+  [-1.15,1.15].forEach(d=>{const g=new THREE.RingGeometry(RR-.15,RR+.2,44);g.rotateY(Math.PI/2);add(g,M.housing,xr+d,RY,zr);});
+  // round-to-square collar between register and duct
+  const cg=new THREE.CylinderGeometry(RR+.1,DO*1.414,1.9,4,1,true);cg.rotateY(Math.PI/4);cg.rotateZ(s*Math.PI/2);const col=add(cg,M.duct,s*15.5,RY,zr);col.renderOrder=3;
+  const damper=new THREE.Group();damper.position.set(xr,RY,zr);scene.add(damper);
+  const pg=new THREE.CylinderGeometry(RR-.2,RR-.2,.16,40);pg.rotateZ(Math.PI/2);add(pg,M.plate,0,0,0,damper);box(.3,2*RR-.5,.3,M.plate,0,0,0,damper);
+  cyl(V(xr,RY-RR,zr),V(xr,LY,zr),.11,M.steel);
+  const hz=zr+q*3.9;
+  const lever=new THREE.Group();lever.position.set(xr,LY,zr);scene.add(lever);box(1.7,.22,.5,M.housing,.7,0,0,lever);
+  box(1.25,2.3,2.2,M.servo,xr,LY-1.6,hz);box(1.25,.22,3.2,M.servo,xr,LY-.95,hz);cyl(V(xr,LY-.5,hz),V(xr,LY-.1,hz),.45,M.servo);
+  box(1.3,2.2,1.2,M.housing,xr,LY-2.4,zr+q*2.5);
+  const horn=new THREE.Group();horn.position.set(xr,LY,hz);scene.add(horn);box(1.7,.16,.42,M.white,.7,0,0,horn);
+  const rod=cyl(V(0,0,-1.95),V(0,0,1.95),.07,M.steel);
+  // DS18B20 probe
+  cyl(R.ds,R.ds.clone().add(V(-s*.4,1.2,2.6)),.32,M.silver);
+  // PIR sensors
+  const domes=R.pir.map(P=>{const g=new THREE.Group();g.position.copy(P.p);g.rotation.y=P.r;scene.add(g);box(3.2,2.4,.18,M.green,0,0,.1,g);
+    const dm=std(0xf6f7f8,{roughness:.35,emissive:0xff5a1f,emissiveIntensity:0});const d=add(new THREE.SphereGeometry(1.1,20,12,0,Math.PI*2,0,Math.PI/2),dm,0,0,.2,g);d.rotation.x=Math.PI/2;return dm;});
+  // soldered room board standing under the register
+  const bx=s*(H+1.5),by=3.4,g=new THREE.Group();g.position.set(bx,by,zr);g.rotation.y=s*Math.PI/2;scene.add(g);
+  box(8.9,5.2,.18,M.red,0,0,0,g);box(5.1,2.1,.15,M.green,-.8,0,.3,g);box(.9,.9,.12,M.chip,-.3,0,.42,g);box(.7,.9,.35,M.silver,-3.4,0,.45,g);
+  [-3,3].forEach(x=>{box(.7,1.4,.6,M.print,x,-2.6,-.4,g);box(.7,.4,2.6,M.print,x,-3.2,0,g);});
+  g.updateMatrixWorld(true);const at=(x,y,z)=>g.localToWorld(V(x,y,z));
+  // wiring
+  const hole=V(s*H,9,zr-q*1.2),top=at(1,2.4,.5),o=V(0,0,1);
+  bundle([V(xr+s*.2,LY-2.8,hz),V(s*(H+1.9),11,hz),V(s*(H+1.9),7.5,zr+q*1.5),at(3,2.4,.5),at(3,.8,.3)],'yellow',o);
+  const hp=V(s*(H+1.9),8.6,zr-q*1.2);
+  bundle([R.ds.clone(),V(s*(IX-.35),R.ds.y-1.2,R.ds.z+.3),V(s*(IX-.35),9,R.ds.z+.6),V(s*(IX-.35),9,hole.z),hp,top,at(1,1.2,.3)],'blue',o);
+  R.pir.forEach((P,k)=>{const yy=k?9.5:8.5,a=P.p.clone();let mid;
+    if(i===0)mid=k?[V(-HW,FY+15.7,-.5),V(-HW-.6,yy,-.5),V(-IX+.4,yy,-.5)]:[V(-DW-.8,FY+12.5,-IX+.35),V(-DW-.8,yy,-IX+.35),V(-IX+.4,yy,-IX+.35)];
+    else mid=[V(s*(HW+.35),FY+9,9.4),V(s*(HW+.35),yy,IX-.4),V(s*(IX-.4),yy,IX-.4)];
+    bundle([a,...mid,V(s*(IX-.35),yy,hole.z+.5),V(s*(H+1.9),yy-.4,hole.z+.4),at(1.8+k*.6,2.4,.5),at(1.8+k*.6,1.2,.3)],'blue',V(0,k?1:1,0));});
+  const people=R.spots.map(()=>person());
+  R3.push({damper,lever,horn,rod,xr,zr,hz,LY,s,domes,people,walker:person(),usb:at(-3.9,0,.5),pwr:at(4,-1.6,.3),board:at(0,0,.4)});
+});
+
+/* ---------- power platform: 242.6 x 124 mm ---------- */
+const PZ=25;box(24.3,.5,12.4,M.print,0,.25,PZ);boxMM(-.2,.2,.5,2,PZ-6.2,PZ+6.2,M.print);boxMM(-12.15,12.15,.5,2,PZ+5.9,PZ+6.2,M.print);boxMM(-12.15,-11.85,.5,2,PZ-6.2,PZ+6.2,M.print);boxMM(11.85,12.15,.5,2,PZ-6.2,PZ+6.2,M.print);
+function battery(x,z){box(7,2.2,5.6,M.black,x,1.6,z);box(5.6,.05,4.2,M.white,x,2.73,z);box(5.6,.06,.7,M.blue,x,2.74,z-1.2);}
+function buck(x,z){box(4.5,.16,2,M.blue,x,1,z);box(1.1,.6,1.1,M.chip,x-.3,1.4,z);box(.8,.7,1.4,std(0x2f8a4a),x-1.8,1.4,z);}
+battery(-7.2,PZ+1.6);buck(-7,PZ-4.4);battery(4.6,PZ+1);buck(9.6,PZ+4.4);
+box(4.6,.15,7.6,M.green,9.6,1.1,PZ-1.8);box(1.4,.2,1.4,M.silver,9.4,1.3,PZ-.8);[8.2,10].forEach(x=>box(1.4,1.5,1.8,M.silver,x,1.9,PZ-5.2));box(1.1,1.2,1.8,M.silver,11.4,1.75,PZ-5.2);
+tube([V(-7.2,1.8,PZ-1.2),V(-9.6,1.8,PZ-2),V(-9.2,1.6,PZ-4.2)],M.wire.red,.1);tube([V(8.1,1.6,PZ+3),V(7.6,1.5,PZ+4.4)],M.wire.red,.1);
+const usbX=[7.9,8.7,10];
+R3.forEach((r,i)=>{const s=r.s,u=r.usb,x0=usbX[i],far=s*(i===0?25.5:18.2+(i?0:0)),zl=15.2+i*.7;
+  box(.9,.7,2.6,M.silver,x0,1.9+(i===1?.8:0),PZ-7.3);
+  const ux=u.x+s*1.6;
+  tube([V(x0,1.9+(i===1?.8:0),PZ-8.4),V(x0,.35,zl+.6),V(ux,.35,zl),V(ux,.35,u.z),V(ux,u.y,u.z),u],M.usb,.2,1.2);
+  ['red','black'].forEach((c,j)=>{const px=r.pwr.x+s*(.9+j*.3),zz=16.4+i*.6+j*.25;tube([V(-5+i*.3+j*.15,1.2,PZ-4.4),V(-5+i*.3+j*.15,.25,zz),V(px,.25,zz),V(px,.25,r.pwr.z+j*.3),V(px,r.pwr.y,r.pwr.z+j*.3),r.pwr.clone().add(V(0,0,j*.3))],M.wire[c],.08,.8);});});
+
+/* ---------- phone with the Discord bot ---------- */
+const phone=new THREE.Group();phone.position.set(33,0,25);phone.rotation.y=-.4;scene.add(phone);box(7,.8,4,M.print,0,.4,0,phone);
+const ph=new THREE.Group();ph.position.set(0,7.6,-.2);ph.rotation.x=-.25;phone.add(ph);box(7,14,.6,M.black,0,0,0,ph);
+const sC=document.createElement('canvas');sC.width=360;sC.height=720;const sT=new THREE.CanvasTexture(sC);const scr=new THREE.Mesh(new THREE.PlaneGeometry(6.4,12.8),new THREE.MeshBasicMaterial({map:sT}));scr.position.z=.32;ph.add(scr);
+const arc=new THREE.QuadraticBezierCurve3(V(10,3,PZ-1),V(20,17,PZ+1),V(30,12,25));
+const arcLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(arc.getPoints(60)),new THREE.LineDashedMaterial({color:0x4d7cff,dashSize:.9,gapSize:.7}));arcLine.computeLineDistances();scene.add(arcLine);
+
+/* ---------- label text ---------- */
+label('ROOM 1',V(5.5,TOP+1,-6),V(0,0,0),'rooms','big');label('ROOM 2',V(-7.6,TOP+1,7),V(0,0,0),'rooms','big');label('ROOM 3',V(7.6,TOP+1,7),V(0,0,0),'rooms','big');
+label('SUPPLY DUCT<small>one U-shaped run, 40 x 40 mm inside</small>',V(0,RY+DO,-L),V(0,7,-3),'air');
+label('COOLING<small>fan blowing past two ice packs</small>',V(-38,BY1,0),V(0,7,-2),'air','title');label('HEATING<small>hair dryer</small>',V(47,RY+4,0),V(0,7,-2),'air','title');
+label('SLIDE GATE',V(-24.6,RY+3,0),V(-1,9,2),'mech');label('SLIDE GATE',V(24.6,RY+3,0),V(3,8,0),'mech');
+const r2=R3[1];
+label('BUTTERFLY PLATE',V(r2.xr,RY-1,r2.zr+1),V(-5,-5,6),'mech');label('LEVER + WIRE LINK',V(r2.xr-.6,r2.LY,r2.zr+1.6),V(-4,5,2),'mech');label('SG90 SERVO',V(r2.xr,r2.LY-1.6,r2.hz+1),V(-2,1,6),'mech');
+R3.forEach((r,i)=>regLabels.push(label('',V(r.xr,r.LY+.2,r.zr),V(r.s*7.5,i===0?6:3,i===0?-3:5),'rooms','reg')));
+ROOMS.forEach((R,i)=>{label('PIR 1<small>'+(i?'outside':'front door')+'</small>',R.pir[0].p,V(i?R.s*.2:4,i?14:9,i?3:-1),'sensors');label('PIR 2<small>'+(i?'inside':'hallway')+'</small>',R.pir[1].p,V(i?R.s*4:0,i?17:9,i?5:-1),'sensors');label('DS18B20',R.ds,V(-R.s*1,8,-1),'sensors');
+  label('PICO 2 · ROOM '+(i+1),R3[i].board,V(R.s*9,-1.5,i===0?-3:6),'ctrl');});
+label('ROOM POWER<small>12 V pack, 5 V converter</small>',V(-7.2,2.8,PZ+2),V(-6,4,5),'ctrl');label('PI 4 + ITS OWN POWER<small>relays data, runs the Discord bot</small>',V(9.6,1.6,PZ),V(7,5,6),'ctrl');
+label('DATA-ONLY USB<small>blocks 5 V</small>',V(8.7,2.6,PZ-7.5),V(3,6,-1),'ctrl');label('DISCORD',V(33,15,25),V(0,3,0),'ctrl','title');
+
+/* ---------- dimensions ---------- */
+const dimG=new THREE.Group();dimG.visible=false;scene.add(dimG);
+const dMat=new THREE.LineBasicMaterial({color:0xd98a00,depthTest:false,transparent:true}),dSol=new THREE.MeshBasicMaterial({color:0xd98a00,depthTest:false,transparent:true});
+const dseg=(a,b)=>{const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),dMat);l.renderOrder=10;dimG.add(l);};
+function dLabel(h,p){const el=document.createElement('div');el.className='lbl dim';el.innerHTML=h;const o=new THREE.CSS2DObject(el);o.position.copy(p);scene.add(o);}
+function dim(a,b,off,h){const a2=a.clone().add(off),b2=b.clone().add(off);dseg(a,a2);dseg(b,b2);dseg(a2,b2);const d=b2.clone().sub(a2).normalize();
+  [[a2,d.clone().negate()],[b2,d]].forEach(([t,v])=>{const c=new THREE.Mesh(new THREE.ConeGeometry(.35,1.1,12),dSol);c.renderOrder=10;c.position.copy(t).addScaledVector(v,-.55);c.quaternion.setFromUnitVectors(V(0,1,0),v);dimG.add(c);});
+  dLabel(h,a2.add(b2).multiplyScalar(.5));}
+function call(h,a,off){const p=a.clone().add(off);dseg(a,p);dLabel(h,p);}
+dim(V(-12.8,.7,12.9),V(12.8,.7,12.9),V(0,0,3.6),'256.0 mm<small>house width</small>');dim(V(12.8,TOP,-12.7),V(12.8,TOP,12.7),V(2.5,2,0),'254.0 mm<small>house depth</small>');
+dim(V(-12.15,.5,PZ+6.2),V(12.15,.5,PZ+6.2),V(0,0,3),'242.6 mm<small>power platform</small>');dim(V(BX0+1,BY1,-BZ),V(BX0+1,BY1,BZ),V(0,3,0),'146.4 mm<small>ice-pack enclosure</small>');
+call('40 x 40 mm inside<small>45 x 45 mm outside</small>',V(-5,RY+DO,-L),V(-5,6,-2));call('46.3 mm bore<small>butterfly register</small>',V(R3[2].xr,RY+RR,ZF),V(7,7,5));call('130 mm<small>duct supports</small>',V(L,7,3),V(7,0,5));
+
+/* ---------- state ---------- */
+const AIR={cool:{amb:33,sup:12,word:'cooling'},heat:{amb:11,sup:44,word:'heating'}};
+const S={src:'cool',pi:true,log:[],rooms:[]};
+const start=()=>[{T:26.6,occ:2},{T:25.6,occ:1},{T:26.2,occ:3}].map(r=>({T:r.T,occ:r.occ,target:22.2,pos:45,cmd:45,auto:true,air:'cooling',tick:Math.random()*1.2,detect:0,ev:null}));
+S.rooms=start();
+/* The same rules as local_control() in firmware/main.py */
+function localControl(r){if(!r.auto)return;const e=r.T-r.target;if(Math.abs(e)<=.5)return;
+  const base=Math.min(Math.abs(e)*15,90),scale=r.occ===0?.3:Math.min(.35+r.occ*.25,1.5);
+  const want=(r.air==='cooling'&&e>0)||(r.air==='heating'&&e<0);r.cmd=want?Math.floor(Math.min(base*scale,90)):0;}
+function stepRooms(dt){const A=AIR[S.src];
+  S.rooms.forEach((r,i)=>{
+    const o=r.pos/90;r.T+=dt*(.024*(A.amb-r.T)+.12*o*(A.sup-r.T)+.012*r.occ);
+    if(r.air!==A.word){r.detect+=dt;if(r.detect>3){r.air=A.word;r.detect=0;}}else r.detect=0;
+    r.tick+=dt;if(r.tick>=2){r.tick=0;localControl(r);}
+    const d=r.cmd-r.pos,st=(reduceMotion?900:110)*dt;if(Math.abs(d)>.01){r.pos=Math.abs(d)<=st?r.cmd:r.pos+Math.sign(d)*st;pose(i);}
+    stepEvent(r,i,dt);});}
+function pose(i){const r=R3[i],a=THREE.MathUtils.degToRad(S.rooms[i].pos),th=(r.s<0?Math.PI:0)+a;r.damper.rotation.y=a;r.lever.rotation.y=th;r.horn.rotation.y=th;
+  r.rod.position.set(r.xr+1.35*Math.cos(th),r.LY+.2,(r.zr+r.hz)/2-1.35*Math.sin(th));}
+/* an entry or exit: the two PIR sensors fire in order, then the count changes */
+function walk(i,dir){const r=S.rooms[i];if(r.ev)return;if(dir>0&&r.occ>=4)return;if(dir<0&&r.occ<=0)return;r.ev={t:0,dir};if(dir<0)showPeople(i,-1);}
+function stepEvent(r,i,dt){const m=R3[i],e=r.ev;if(!e){m.domes.forEach(d=>d.emissiveIntensity=0);return;}
+  e.t+=dt;const k=clamp(e.t/1.3,0,1),[a,b]=ROOMS[i].enter,w=m.walker;w.visible=true;w.position.lerpVectors(a,b,e.dir>0?k:1-k);w.position.y=FY;
+  const first=e.dir>0?0:1;m.domes[first].emissiveIntensity=e.t>.2&&e.t<.9?1:0;m.domes[1-first].emissiveIntensity=e.t>.8?1:0;
+  if(e.t>=1.5){r.occ+=e.dir;r.ev=null;w.visible=false;showPeople(i,0);r.tick=1.6;}}
+function showPeople(i,extra){const n=S.rooms[i].occ+extra;R3[i].people.forEach((p,k)=>{p.visible=k<n;p.position.set(ROOMS[i].spots[k][0],FY,ROOMS[i].spots[k][1]);});}
+
+/* ---------- airflow ---------- */
+const NP=1150,pPos=new Float32Array(NP*3),pCol=new Float32Array(NP*3),pGeo=new THREE.BufferGeometry();
+pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));pGeo.setAttribute('color',new THREE.BufferAttribute(pCol,3));
+const pc=document.createElement('canvas');pc.width=pc.height=64;{const x=pc.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.5,'rgba(255,255,255,.85)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);}
+const points=new THREE.Points(pGeo,new THREE.PointsMaterial({size:1.15,map:new THREE.CanvasTexture(pc),vertexColors:true,transparent:true,depthWrite:false,alphaTest:.05}));points.frustumCulled=false;points.renderOrder=6;scene.add(points);
+const C={amb:new THREE.Color(0x9aa4ae),cool:new THREE.Color(0x1f95f0),heat:new THREE.Color(0xff6a2b),bg:new THREE.Color(0xdfe5e9)},tc=new THREE.Color();
+const sIn={cool:nearS(-L,0),heat:nearS(L,0)},sOut=[nearS(-L,ZB),0,uLen];
+function spawn(p){const w=S.rooms.map(r=>r.pos<2?0:r.pos),tot=w[0]+w[1]+w[2];p.on=tot>0;p.s=0;if(!p.on){p.wait=.3+Math.random()*.5;return;}
+  let u=Math.random()*tot,i=0;while(i<2&&u>=w[i]){u-=w[i];i++;}
+  const R=ROOMS[i],s=R.s,jy=rnd(1.4),jn=rnd(1.4),cool=S.src==='cool',pts=[];
+  if(cool){pts.push(V(-64,RY+rnd(2.5),rnd(2.5)),V(-57,RY+rnd(2),rnd(2)),V(BX0+1,RY+rnd(2.5),rnd(1.2)),V(BX1-1,RY+rnd(1.3),rnd(1.2)));p.mix=2;}else{pts.push(V(38,RY+rnd(1.5),rnd(1.5)),V(28,RY+rnd(1.3),rnd(1.3)));p.mix=-1;}
+  const a=sIn[S.src],b=sOut[i],n=Math.max(2,Math.ceil(Math.abs(b-a)/2));
+  for(let k=0;k<=n;k++){const q=a+(b-a)*k/n,c=uPt(q),t=uPt(q+.5).sub(uPt(q-.5)).normalize();pts.push(V(c.x-t.z*jn,c.y+jy,c.z+t.x*jn));}
+  const [x0,x1,z0,z1]=R.rect;pts.push(V(s*15,RY+jy*.9,R.z+jn*.9),V(s*(IX-.6),RY+jy*.9,R.z+jn*.9),V(clamp(s*(IX-4.5)+rnd(2),x0+.6,x1-.6),RY-2+rnd(3),clamp(R.z+rnd(3.5),z0+.6,z1-.6)),V(x0+.7+Math.random()*(x1-x0-1.4),FY+1+Math.random()*8,z0+.7+Math.random()*(z1-z0-1.4)));
+  const cum=[0];for(let k=1;k<pts.length;k++)cum.push(cum[k-1]+pts[k].distanceTo(pts[k-1]));Object.assign(p,{pts,cum,total:cum[cum.length-1],slow:cum[cum.length-3],src:S.src});}
+const parts=[];for(let i=0;i<NP;i++){const p={};spawn(p);if(p.on)p.s=Math.random()*p.total;parts.push(p);}
+function flow(dt){for(let i=0;i<NP;i++){const p=parts[i];
+    if(!p.on){p.wait-=dt;pPos[i*3+1]=-500;if(p.wait<=0)spawn(p);continue;}
+    p.s+=dt*(p.s<p.slow?17:5);if(p.s>=p.total){spawn(p);if(!p.on){pPos[i*3+1]=-500;continue;}}
+    let k=1;while(k<p.cum.length-1&&p.cum[k]<p.s)k++;const a=p.pts[k-1],b=p.pts[k],f=(p.s-p.cum[k-1])/Math.max(1e-4,p.cum[k]-p.cum[k-1]);
+    pPos[i*3]=a.x+(b.x-a.x)*f;pPos[i*3+1]=a.y+(b.y-a.y)*f;pPos[i*3+2]=a.z+(b.z-a.z)*f;
+    if(p.src==='heat')tc.copy(C.heat);else if(k-1<p.mix)tc.copy(C.amb);else if(k-1===p.mix)tc.copy(C.amb).lerp(C.cool,f);else tc.copy(C.cool);
+    if(k===p.cum.length-1)tc.lerp(C.bg,Math.max(0,f-.4)/.6);pCol[i*3]=tc.r;pCol[i*3+1]=tc.g;pCol[i*3+2]=tc.b;}
+  pGeo.attributes.position.needsUpdate=pGeo.attributes.color.needsUpdate=true;}
+
+/* ---------- panel ---------- */
+const toF=c=>c*9/5+32;
+$('rooms').innerHTML=ROOMS.map((R,i)=>`<div class="room"><span class="nm">${R.n}<small>${R.d}</small></span><span class="pct"></span>
+<span class="meta"><span><b class="t"></b></span><span class="why"></span></span><button class="chip auto" aria-label="${R.n} automatic control">Auto</button>
+<div class="ctl"><span>People</span><button class="stp" data-a="p-" aria-label="Remove a person from ${R.n}">−</button><b class="o"></b><button class="stp" data-a="p+" aria-label="Add a person to ${R.n}">+</button>
+<span class="sp">Target</span><button class="stp" data-a="t-" aria-label="Lower ${R.n} target">−</button><b class="g"></b><button class="stp" data-a="t+" aria-label="Raise ${R.n} target">+</button></div>
+<input type="range" min="0" max="100" step="5" aria-label="${R.n} register opening"></div>`).join('');
+const rows=[...document.querySelectorAll('.room')].map(el=>({el,q:c=>el.querySelector(c),sl:el.querySelector('input'),drag:false}));
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function log(who,t){S.log.push('<div><span class="'+(who==='you'?'who':'bot')+'">'+who+'</span> '+esc(t)+'</div>');if(S.log.length>12)S.log.shift();$('dlog').innerHTML=S.log.join('');$('dlog').scrollTop=1e5;}
+const targetF=r=>Math.round(toF(r.target));
+rows.forEach((w,i)=>{
+  w.sl.addEventListener('input',()=>{w.drag=true;const r=S.rooms[i];r.auto=false;r.cmd=Math.round(w.sl.value*.9);});
+  w.sl.addEventListener('change',()=>{w.drag=false;log('you','/set_register room:Room '+(i+1)+' percent:'+w.sl.value);log('bot','Room '+(i+1)+' register set to '+w.sl.value+'% open.');});
+  w.q('.auto').addEventListener('click',()=>{const r=S.rooms[i];if(!S.pi)return;r.auto=!r.auto;r.tick=1.8;log('you','/mode room:Room '+(i+1)+' mode:'+(r.auto?'Local':'Remote'));log('bot','Room '+(i+1)+' switched to '+(r.auto?'local (autonomous)':'remote (manual)')+' control.');});
+  w.el.querySelectorAll('.stp').forEach(b=>b.addEventListener('click',()=>{const r=S.rooms[i],a=b.dataset.a;
+    if(a[0]==='p'){walk(i,a[1]==='+'?1:-1);return;}if(!S.pi)return;
+    const f=clamp(targetF(r)+(a[1]==='+'?1:-1),60,85);r.target=Math.round((f-32)*50/9)/10;r.auto=true;r.tick=1.6;log('you','/set_target room:Room '+(i+1)+' temp_f:'+f);log('bot','Room '+(i+1)+' target set to '+f+'°F. Local control enabled.');}));});
+function setSrc(m){S.src=m;$('m-cool').classList.toggle('on',m==='cool');$('m-heat').classList.toggle('on',m==='heat');
+  $('gate-note').textContent=m==='cool'?'Warm day. The heating gate is closed so cooled air cannot escape through the hair dryer.':'Cold day. The cooling gate is closed so heated air cannot escape through the fan.';}
+/* Switching the source also switches the weather, so the rooms have something to do. */
+function season(m){if(S.src===m)return;setSrc(m);S.rooms.forEach((r,i)=>{r.T=m==='cool'?[26.6,25.6,26.2][i]:[17.4,18.4,17.8][i];r.tick=1;});}
+$('m-cool').addEventListener('click',()=>season('cool'));$('m-heat').addEventListener('click',()=>season('heat'));
+function setPi(on){S.pi=on;$('pi').textContent=on?'Unplug the Pi 4':'Plug the Pi 4 back in';arcLine.visible=on;rows.forEach(w=>{w.sl.disabled=!on;w.q('.auto').disabled=!on;w.el.querySelectorAll('[data-a^="t"]').forEach(b=>b.disabled=!on);});}
+$('pi').addEventListener('click',()=>{setPi(!S.pi);log('bot',S.pi?'HVAC Bot is ready.':'(offline)');});
+$('reset').addEventListener('click',()=>{S.rooms=start();S.log=[];setPi(true);setSrc('cool');R3.forEach((r,i)=>{r.walker.visible=false;showPeople(i,0);pose(i);});log('bot','HVAC Bot is ready.');});
+function why(r){if(!r.auto)return 'manual';if(r.air!==AIR[S.src].word)return 'checking duct air';const e=r.T-r.target;if(Math.abs(e)<=.5)return 'at target, holding';const good=(r.air==='cooling')===(e>0);return good?(r.air==='cooling'?'too warm, opening':'too cold, opening'):(r.air==='cooling'?'too cold, closed':'too warm, closed');}
+let lastPh='';
+function ui(){const L2=[];S.rooms.forEach((r,i)=>{const w=rows[i],p=Math.round(r.pos/.9);w.q('.pct').textContent=p+'% open';w.q('.t').textContent=toF(r.T).toFixed(1)+'°F';w.q('.why').textContent=why(r);w.q('.o').textContent=r.occ;w.q('.g').textContent=targetF(r)+'°F';w.q('.auto').classList.toggle('on',r.auto);if(!w.drag)w.sl.value=p;
+    regLabels[i].textContent='REGISTER '+p+'%';L2.push('Room '+(i+1),'  '+toF(r.T).toFixed(1)+'°F, target '+targetF(r)+'°F','  '+r.occ+(r.occ===1?' occupant':' occupants'),'  Register '+p+'% open','  Duct air: '+r.air,'  Mode: '+(r.auto?'Local (auto)':'Remote'),'');});
+  const shut=S.rooms.every(r=>r.pos<2),st=$('sys-status');st.classList.toggle('warn',shut||!S.pi);
+  st.textContent=!S.pi?'Pi 4 offline: no Discord, but every room keeps regulating itself.':shut?'All registers are closed, so no air is moving. This is a known limit of the prototype.':'Each room is running its own control loop.';
+  $('dstatus').textContent=S.pi?'HVAC System Status\n\n'+L2.join('\n').trimEnd():'Bot offline';
+  const key=(S.pi?'1':'0')+L2.join('|');if(key!==lastPh){lastPh=key;const x=sC.getContext('2d');x.fillStyle='#1f2228';x.fillRect(0,0,360,720);x.fillStyle='#2b2f37';x.fillRect(0,0,360,58);x.fillStyle='#e8ebef';x.font='600 22px monospace';x.fillText('# general',18,38);
+    if(!S.pi){x.fillStyle='#e0a84a';x.fillText('Bot offline',18,110);}else{let y=94;L2.forEach(l=>{if(!l){y+=10;return;}const h=l[0]!==' ';x.font=(h?'700':'400')+' 19px monospace';x.fillStyle=h?'#7fd3a8':'#c4cad2';x.fillText(l.trim(),h?18:30,y);y+=30;});}sT.needsUpdate=true;}}
+
+/* ---------- overlays, views, loop ---------- */
+const grp={rooms:true,air:true,mech:true,sensors:true,ctrl:true};let allL=true;
+const applyLeaders=()=>leaders.forEach(o=>{o.visible=allL&&grp[o.userData.grp];});
+function setG(g,on){document.querySelector('#chips [data-g="'+g+'"]').classList.toggle('on',on);labelLayer.classList.toggle('hide-'+g,!on);grp[g]=on;applyLeaders();}
+function setAll(on){allL=on;labelLayer.classList.toggle('hide-all',!on);$('t-labels').setAttribute('aria-pressed',String(on));applyLeaders();}
+let was=true;function setD(on){if(on){was=allL;setAll(false);}else if(dimG.visible)setAll(was);dimG.visible=on;labelLayer.classList.toggle('show-dims',on);$('t-dims').setAttribute('aria-pressed',String(on));}
+$('t-labels').addEventListener('click',()=>setAll(!allL));$('t-dims').addEventListener('click',()=>setD(!dimG.visible));
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName||'')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();if(k==='l')setAll(!allL);else if(k==='d')setD(!dimG.visible);});
+document.querySelectorAll('#chips .chip').forEach(c=>c.addEventListener('click',()=>{const on=!c.classList.contains('on');if(c.dataset.g)setG(c.dataset.g,on);else{c.classList.toggle('on',on);points.visible=on;}}));
+const VIEWS={overview:{p:[-2,84,74],t:[-2,5,3],g:['rooms','air']},plan:{p:[-3,120,5],t:[-3,0,4],g:['rooms','air']},air:{p:[-52,58,52],t:[-10,12,-5],g:['rooms','air']},reg:{p:[-39,32,27],t:[-13.4,15.5,7],g:['mech']},sens:{p:[3,52,30],t:[0,9,-1],g:['sensors']},power:{p:[12,34,70],t:[4,3,20],g:['ctrl']}};
+let tw=null;
+function go(k,now){const v=VIEWS[k];['rooms','air','mech','sensors','ctrl'].forEach(g=>setG(g,v.g.includes(g)));const t=V(...v.t),wide=k==='overview'||k==='plan'||k==='air';
+  const mul=wide?clamp(1.88/camera.aspect,1,2.8):clamp(1/camera.aspect,1,1.6),p=V(...v.p).sub(t).multiplyScalar(mul).add(t);
+  if(now||reduceMotion){camera.position.copy(p);controls.target.copy(t);controls.update();}else tw={t:0,p0:camera.position.clone(),t0:controls.target.clone(),p1:p,t1:t};}
+document.querySelectorAll('.vbtn').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vbtn').forEach(x=>x.classList.toggle('on',x===b));go(b.dataset.v);}));
+controls.addEventListener('start',()=>{tw=null;});
+function theme(){const bg=cssVar('--scene')||'#dfe5e9';scene.background=new THREE.Color(bg);C.bg.set(bg);M.bench.color.set(cssVar('--bench')||'#a9b2ba').multiplyScalar(.86);const m=cssVar('--muted')||'#5a6772';lineMat.color.set(m);dotMat.color.set(m);}
+theme();if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h);labelRenderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(stage);resize();
+R3.forEach((r,i)=>{pose(i);showPeople(i,0);});setSrc('cool');setPi(true);log('bot','HVAC Bot is ready.');go('overview',true);ui();
+const clock=new THREE.Clock();let uT=0;
+(function loop(){const dt=Math.min(clock.getDelta(),.05);
+  if(tw){tw.t=Math.min(1,tw.t+dt/1.1);const e=tw.t<.5?2*tw.t*tw.t:1-Math.pow(-2*tw.t+2,2)/2;camera.position.lerpVectors(tw.p0,tw.p1,e);controls.target.lerpVectors(tw.t0,tw.t1,e);if(tw.t>=1)tw=null;}
+  controls.update();stepRooms(dt);if(points.visible)flow(dt);
+  const cool=S.src==='cool',g=Math.min(1,dt*4);if(cool)blades.rotation.x+=dt*20;
+  gateCool.position.y+=((cool?RY+4.6:RY)-gateCool.position.y)*g;gateHeat.position.y+=((cool?RY:RY+4.6)-gateHeat.position.y)*g;
+  glow.opacity+=((cool?0:.85)-glow.opacity)*g;glow.emissiveIntensity=glow.opacity;
+  uT-=dt;if(uT<=0){uT=.2;ui();}
+  renderer.render(scene,camera);labelRenderer.render(scene,camera);requestAnimationFrame(loop);})();
+})();
+</script>
+</body>
+</html>

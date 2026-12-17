@@ -1,0 +1,3 @@
+pyserial
+discord.py
+python-dotenv
